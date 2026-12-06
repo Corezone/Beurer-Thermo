@@ -1,0 +1,27 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Select thermometer",
+        "description": "The thermometer only advertises shortly after a measurement. Enable Bluetooth on the device, take a measurement, then select it here.",
+        "data": { "address": "Device" }
+      },
+      "bluetooth_confirm": {
+        "description": "Set up {name}?"
+      }
+    },
+    "abort": {
+      "already_configured": "This thermometer is already configured.",
+      "no_devices_found": "No thermometer found. Enable Bluetooth on the device, take a measurement and try again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": { "name": "Temperature" },
+      "measured_at": { "name": "Last measurement" },
+      "battery": { "name": "Battery" },
+      "last_connected": { "name": "Last connection" }
+    }
+  }
+}
