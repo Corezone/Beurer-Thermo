@@ -5,7 +5,9 @@
       "user": {
         "title": "Select thermometer",
         "description": "The thermometer only advertises shortly after a measurement. Enable Bluetooth on the device, take a measurement, then select it here.",
-        "data": { "address": "Device" }
+        "data": {
+          "address": "Device"
+        }
       },
       "bluetooth_confirm": {
         "description": "Set up {name}?"
@@ -18,10 +20,23 @@
   },
   "entity": {
     "sensor": {
-      "temperature": { "name": "Temperature" },
-      "measured_at": { "name": "Last measurement" },
-      "battery": { "name": "Battery" },
-      "last_connected": { "name": "Last connection" }
+      "temperature": {
+        "name": "Temperature"
+      },
+      "measured_at": {
+        "name": "Last measurement"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "last_connected": {
+        "name": "Last connection"
+      }
+    },
+    "text": {
+      "pin": {
+        "name": "Pairing PIN"
+      }
     }
   }
 }

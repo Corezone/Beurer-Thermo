@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from .const import POLL_INTERVAL
 from .device import BeurerThermometer
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.TEXT]
 
 type BeurerConfigEntry = ConfigEntry[BeurerThermometer]
 

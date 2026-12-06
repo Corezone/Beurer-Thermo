@@ -5,7 +5,9 @@
       "user": {
         "title": "Thermometer auswählen",
         "description": "Das Thermometer funkt nur kurz nach einer Messung. Bluetooth am Gerät einschalten, einmal messen und dann hier auswählen.",
-        "data": { "address": "Gerät" }
+        "data": {
+          "address": "Gerät"
+        }
       },
       "bluetooth_confirm": {
         "description": "{name} einrichten?"
@@ -18,10 +20,23 @@
   },
   "entity": {
     "sensor": {
-      "temperature": { "name": "Temperatur" },
-      "measured_at": { "name": "Letzte Messung" },
-      "battery": { "name": "Batterie" },
-      "last_connected": { "name": "Letzte Verbindung" }
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "measured_at": {
+        "name": "Letzte Messung"
+      },
+      "battery": {
+        "name": "Batterie"
+      },
+      "last_connected": {
+        "name": "Letzte Verbindung"
+      }
+    },
+    "text": {
+      "pin": {
+        "name": "Kopplungs-PIN"
+      }
     }
   }
 }

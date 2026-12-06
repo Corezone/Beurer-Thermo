@@ -15,12 +15,14 @@ from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
-from homeassistant.components import bluetooth
+from homeassistant.components import bluetooth, persistent_notification
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .agent import PairingAgent
 from .const import (
+    PIN_WAIT,
     CHAR_BATTERY_LEVEL,
     CHAR_CURRENT_TIME,
     CHAR_DATE_TIME,
@@ -71,6 +73,8 @@ class BeurerThermometer:
         self._listeners: list[Callable[[], None]] = []
         self._last_attempt = 0.0
         self._last_seen: float | None = None
+        self.pin: str | None = None
+        self._pin_event = asyncio.Event()
         self._seen: list[str] = []
 
         self.last: Reading | None = None
@@ -85,6 +89,7 @@ class BeurerThermometer:
         data = await self._store.async_load() or {}
         self._seen = data.get("seen", [])
         self.battery = data.get("battery")
+        self.pin = data.get("pin")
         if (last := data.get("last")) and (ts := dt_util.parse_datetime(last["measured_at"])):
             self.last = Reading(
                 value=last["value"],
@@ -106,7 +111,12 @@ class BeurerThermometer:
                 "temp_type": self.last.temp_type,
                 "from_device_clock": self.last.from_device_clock,
             }
-        return {"last": last, "battery": self.battery, "seen": self._seen[-MAX_SEEN_KEYS:]}
+        return {
+            "last": last,
+            "battery": self.battery,
+            "pin": self.pin,
+            "seen": self._seen[-MAX_SEEN_KEYS:],
+        }
 
     # --------------------------------------------------------------- Listener
     @callback
@@ -215,7 +225,7 @@ class BeurerThermometer:
                 )
             # Das FT 95 trennt sofort, wenn ohne Kopplung gelesen wird –
             # deshalb zuerst koppeln (bei bestehender Kopplung ein No-op).
-            await self._async_pair(client)
+            await self._async_pair(client, ble_device)
             await client.start_notify(CHAR_TEMPERATURE_MEASUREMENT, _on_data)
             _LOGGER.debug("%s: Indications aktiv, warte auf Messwerte", self.name)
             await self._async_read_battery(client)
@@ -238,16 +248,59 @@ class BeurerThermometer:
                 pass
         return received
 
-    async def _async_pair(self, client: BleakClientWithServiceCache) -> None:
+    # ------------------------------------------------------------- Kopplung
+    @callback
+    def async_set_pin(self, pin: str | None) -> None:
+        self.pin = pin or None
+        self._async_schedule_save()
+        if self.pin:
+            self._pin_event.set()
+        self._async_notify()
+
+    async def _async_get_passkey(self) -> int | None:
+        """Vom BlueZ-Agenten aufgerufen, wenn das Thermometer die PIN verlangt."""
+        if not self.pin:
+            self._pin_event.clear()
+            persistent_notification.async_create(
+                self.hass,
+                f"{self.name} möchte gekoppelt werden. Gib die 6-stellige PIN vom "
+                f"Display in das Feld „Kopplungs-PIN“ des Geräts ein "
+                f"(innerhalb von {PIN_WAIT} Sekunden).",
+                title="Beurer Thermometer koppeln",
+                notification_id=self._notification_id,
+            )
+            try:
+                await asyncio.wait_for(self._pin_event.wait(), PIN_WAIT)
+            except TimeoutError:
+                _LOGGER.warning("%s: keine PIN eingegeben", self.name)
+                return None
+        _LOGGER.debug("%s: übergebe PIN an BlueZ", self.name)
+        return int(self.pin) if self.pin else None
+
+    @property
+    def _notification_id(self) -> str:
+        return f"{DOMAIN}_pair_{self.address}"
+
+    async def _async_pair(self, client: BleakClientWithServiceCache, ble_device: BLEDevice) -> None:
+        details = ble_device.details if isinstance(ble_device.details, dict) else {}
         try:
-            result = await client.pair()
+            if "path" in details:  # lokaler BlueZ-Adapter
+                async with PairingAgent(self._async_get_passkey):
+                    result = await client.pair()
+            else:
+                result = await client.pair()
             _LOGGER.debug("%s: Kopplung Ergebnis: %s", self.name, result)
+            persistent_notification.async_dismiss(self.hass, self._notification_id)
         except NotImplementedError:
             _LOGGER.warning(
                 "%s: Kopplung über diesen Adapter/Proxy nicht unterstützt", self.name
             )
-        except BleakError as err:
+        except Exception as err:  # BleakError, DBusError
             _LOGGER.warning("%s: Kopplung fehlgeschlagen: %s", self.name, err)
+            if self.pin:
+                # PIN war vermutlich falsch oder veraltet – beim nächsten Mal neu fragen
+                self.async_set_pin(None)
+            raise BleakError(f"Kopplung fehlgeschlagen: {err}") from err
 
     def _record_services(self, client: BleakClientWithServiceCache) -> None:
         self.services = [

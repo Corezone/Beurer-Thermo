@@ -12,12 +12,12 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import BeurerConfigEntry
-from .const import DOMAIN, MANUFACTURER, TEMP_TYPES
+from .const import TEMP_TYPES
 from .device import BeurerThermometer
+from .entity import BeurerEntity
 
 
 async def async_setup_entry(
@@ -36,27 +36,7 @@ async def async_setup_entry(
     )
 
 
-class _Base(SensorEntity):
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-
-    def __init__(self, device: BeurerThermometer, key: str) -> None:
-        self._device = device
-        self._attr_translation_key = key
-        self._attr_unique_id = f"{device.address}_{key}"
-        self._attr_device_info = DeviceInfo(
-            connections={(CONNECTION_BLUETOOTH, device.address)},
-            identifiers={(DOMAIN, device.address)},
-            manufacturer=MANUFACTURER,
-            model="FT 95",
-            name=device.name,
-        )
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._device.async_add_listener(self.async_write_ha_state))
-
-
-class TemperatureSensor(_Base):
+class TemperatureSensor(BeurerEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
@@ -81,7 +61,7 @@ class TemperatureSensor(_Base):
         }
 
 
-class MeasuredAtSensor(_Base):
+class MeasuredAtSensor(BeurerEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(self, device: BeurerThermometer) -> None:
@@ -92,7 +72,7 @@ class MeasuredAtSensor(_Base):
         return self._device.last.measured_at if self._device.last else None
 
 
-class BatterySensor(_Base):
+class BatterySensor(BeurerEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.BATTERY
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -106,7 +86,7 @@ class BatterySensor(_Base):
         return self._device.battery
 
 
-class LastConnectedSensor(_Base):
+class LastConnectedSensor(BeurerEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False

@@ -16,7 +16,8 @@ COOLDOWN_AFTER_ATTEMPT = 5  # nicht öfter verbinden als alle X s
 FIRST_VALUE_TIMEOUT = 8  # so lange auf den ersten Messwert warten
 IDLE_TIMEOUT = 3  # nach dem letzten Wert noch X s warten (Speicher-Übertragung)
 MAX_SESSION = 45
-POLL_INTERVAL = 1  # Sekunden  # maximale Dauer einer Verbindung
+POLL_INTERVAL = 1  # Sekunden
+PIN_WAIT = 25  # so lange auf die PIN-Eingabe warten  # maximale Dauer einer Verbindung
 
 EVENT_MEASUREMENT = f"{DOMAIN}_measurement"
 
