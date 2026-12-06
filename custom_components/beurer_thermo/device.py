@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .agent import PairingAgent
+from .agent import PairingAgent, async_remove_bluez_device
 from .const import (
     CONNECT_BUDGET,
     PIN_WAIT,
@@ -281,6 +281,29 @@ class BeurerThermometer:
         _LOGGER.debug("%s: übergebe PIN an BlueZ", self.name)
         return int(self.pin) if self.pin else None
 
+    async def async_reset_pairing(self, ble_device: BLEDevice | None = None) -> bool:
+        """Kopplung in BlueZ löschen, damit die nächste Kopplung sauber startet."""
+        self.async_set_pin(None)
+        if ble_device is None:
+            ble_device = bluetooth.async_ble_device_from_address(
+                self.hass, self.address, connectable=True
+            )
+        details = ble_device.details if ble_device and isinstance(ble_device.details, dict) else {}
+        path = details.get("path")
+        adapter = (details.get("props") or {}).get("Adapter") or (
+            path.rsplit("/", 1)[0] if path else None
+        )
+        if not path or not adapter:
+            _LOGGER.info("%s: kein lokaler BlueZ-Eintrag zum Zurücksetzen", self.name)
+            return False
+        try:
+            await async_remove_bluez_device(path, adapter)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("%s: Zurücksetzen fehlgeschlagen: %s", self.name, err)
+            return False
+        _LOGGER.info("%s: BlueZ-Eintrag %s entfernt", self.name, path)
+        return True
+
     @property
     def _notification_id(self) -> str:
         return f"{DOMAIN}_pair_{self.address}"
@@ -301,9 +324,12 @@ class BeurerThermometer:
             )
         except Exception as err:  # BleakError, DBusError
             _LOGGER.warning("%s: Kopplung fehlgeschlagen: %s", self.name, err)
-            if self.pin:
-                # PIN war vermutlich falsch oder veraltet – beim nächsten Mal neu fragen
-                self.async_set_pin(None)
+            # Halbe Kopplung nicht hängen lassen – beim nächsten Mal sauber neu
+            try:
+                await client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
+            await self.async_reset_pairing(ble_device)
             raise BleakError(f"Kopplung fehlgeschlagen: {err}") from err
 
     def _record_services(self, client: BleakClientWithServiceCache) -> None:

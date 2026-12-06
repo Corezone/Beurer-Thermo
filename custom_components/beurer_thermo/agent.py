@@ -110,3 +110,23 @@ class PairingAgent:
             _LOGGER.debug("Agent abmelden fehlgeschlagen: %s", err)
         self._bus.disconnect()
         self._bus = None
+
+
+async def async_remove_bluez_device(device_path: str, adapter_path: str) -> None:
+    """Gerät samt Kopplungsdaten aus BlueZ entfernen (sauberer Neustart)."""
+    bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    try:
+        reply = await bus.call(
+            Message(
+                destination="org.bluez",
+                path=adapter_path,
+                interface="org.bluez.Adapter1",
+                member="RemoveDevice",
+                signature="o",
+                body=[device_path],
+            )
+        )
+        if reply.message_type == MessageType.ERROR:
+            raise DBusError(reply.error_name, str(reply.body))
+    finally:
+        bus.disconnect()

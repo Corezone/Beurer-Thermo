@@ -37,6 +37,11 @@
       "pin": {
         "name": "Pairing PIN"
       }
+    },
+    "button": {
+      "reset_pairing": {
+        "name": "Reset pairing"
+      }
     }
   }
 }

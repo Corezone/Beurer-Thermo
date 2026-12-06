@@ -37,6 +37,11 @@
       "pin": {
         "name": "Kopplungs-PIN"
       }
+    },
+    "button": {
+      "reset_pairing": {
+        "name": "Kopplung zurücksetzen"
+      }
     }
   }
 }
