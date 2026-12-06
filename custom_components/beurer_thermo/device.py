@@ -70,6 +70,7 @@ class BeurerThermometer:
         self._lock = asyncio.Lock()
         self._listeners: list[Callable[[], None]] = []
         self._last_attempt = 0.0
+        self._last_seen: float | None = None
         self._seen: list[str] = []
 
         self.last: Reading | None = None
@@ -130,6 +131,30 @@ class BeurerThermometer:
         service_info: bluetooth.BluetoothServiceInfoBleak,
         change: bluetooth.BluetoothChange,
     ) -> None:
+        """Neues bzw. geändertes Advertisement (HA meldet gleiche Daten nicht erneut)."""
+        self._last_seen = service_info.time
+        self._async_trigger()
+
+    @callback
+    def async_poll_last_seen(self, _now: Any = None) -> None:
+        """Jede Sekunde prüfen, ob das Thermometer wieder funkt.
+
+        Home Assistant ruft Callbacks nur auf, wenn sich der Inhalt des
+        Advertisements ändert. Das FT 95 sendet aber immer dasselbe – der
+        Zeitstempel in der Historie wird trotzdem bei jedem Paket erneuert.
+        """
+        info = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
+        if info is None:
+            return
+        if self._last_seen is None:
+            self._last_seen = info.time  # Ausgangswert beim Start, nicht verbinden
+            return
+        if info.time > self._last_seen:
+            self._last_seen = info.time
+            self._async_trigger()
+
+    @callback
+    def _async_trigger(self) -> None:
         """Das Thermometer funkt nur kurz nach einer Messung – dann sofort verbinden."""
         if self._lock.locked():
             return
@@ -177,8 +202,9 @@ class BeurerThermometer:
                 _LOGGER.debug("%s: Messwert %s", self.name, m)
                 received.append(m)
 
+        _LOGGER.debug("%s: verbinde über %s", self.name, ble_device.details)
         client = await establish_connection(
-            BleakClientWithServiceCache, ble_device, self.name, max_attempts=3
+            BleakClientWithServiceCache, ble_device, self.name, max_attempts=4
         )
         try:
             self._record_services(client)
