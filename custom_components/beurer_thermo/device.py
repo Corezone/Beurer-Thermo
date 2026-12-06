@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .agent import PairingAgent
 from .const import (
+    CONNECT_BUDGET,
     PIN_WAIT,
     CHAR_BATTERY_LEVEL,
     CHAR_CURRENT_TIME,
@@ -213,9 +214,12 @@ class BeurerThermometer:
                 received.append(m)
 
         _LOGGER.debug("%s: verbinde über %s", self.name, ble_device.details)
-        client = await establish_connection(
-            BleakClientWithServiceCache, ble_device, self.name, max_attempts=4
-        )
+        # Kurz halten: Das FT 95 ist nur wenige Sekunden nach einer Messung
+        # verbindbar. Ein langer Fehlversuch würde die nächste Messung blockieren.
+        async with asyncio.timeout(CONNECT_BUDGET):
+            client = await establish_connection(
+                BleakClientWithServiceCache, ble_device, self.name, max_attempts=2
+            )
         try:
             self._record_services(client)
             if client.services.get_characteristic(CHAR_TEMPERATURE_MEASUREMENT) is None:
