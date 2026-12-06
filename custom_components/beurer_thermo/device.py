@@ -213,15 +213,13 @@ class BeurerThermometer:
                     "Gerät bietet keine Temperature-Measurement-Charakteristik (0x2A1C) – "
                     "bitte Diagnose herunterladen"
                 )
-            await self._async_sync_time(client)
+            # Das FT 95 trennt sofort, wenn ohne Kopplung gelesen wird –
+            # deshalb zuerst koppeln (bei bestehender Kopplung ein No-op).
+            await self._async_pair(client)
+            await client.start_notify(CHAR_TEMPERATURE_MEASUREMENT, _on_data)
+            _LOGGER.debug("%s: Indications aktiv, warte auf Messwerte", self.name)
             await self._async_read_battery(client)
-
-            try:
-                await client.start_notify(CHAR_TEMPERATURE_MEASUREMENT, _on_data)
-            except BleakError as err:
-                _LOGGER.debug("%s: Indications abgelehnt (%s) – versuche Kopplung", self.name, err)
-                await self._async_pair(client)
-                await client.start_notify(CHAR_TEMPERATURE_MEASUREMENT, _on_data)
+            await self._async_sync_time(client)
 
             start = loop.time()
             while True:
@@ -242,7 +240,8 @@ class BeurerThermometer:
 
     async def _async_pair(self, client: BleakClientWithServiceCache) -> None:
         try:
-            await client.pair()
+            result = await client.pair()
+            _LOGGER.debug("%s: Kopplung Ergebnis: %s", self.name, result)
         except NotImplementedError:
             _LOGGER.warning(
                 "%s: Kopplung über diesen Adapter/Proxy nicht unterstützt", self.name
